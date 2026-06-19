@@ -6,6 +6,8 @@ import type {
   Recipe,
   RecipeIngredientInput,
   RecipeSummary,
+  RefineRecipeInput,
+  RefineResponse,
   ShoppingList,
 } from './types';
 
@@ -102,6 +104,11 @@ export const updateRecipe = (id: number, data: Record<string, unknown>) =>
   });
 export const deleteRecipe = (id: number) =>
   request<void>(`/api/recipes/${id}`, { method: 'DELETE' });
+export const refineRecipe = (recipe: RefineRecipeInput, instruction: string, override = false) =>
+  request<RefineResponse>('/api/recipes/refine', {
+    method: 'POST',
+    body: JSON.stringify({ recipe, instruction, override }),
+  });
 
 // Import
 export const importFromUrl = (url: string) =>

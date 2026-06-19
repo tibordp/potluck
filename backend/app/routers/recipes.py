@@ -5,8 +5,16 @@ from sqlalchemy.orm import Session, joinedload
 
 from ..auth import require_auth
 from ..database import get_db
-from ..models import Recipe, RecipeIngredient
-from ..schemas import RecipeCreate, RecipeOut, RecipeSummary, RecipeUpdate
+from ..models import Ingredient, Recipe, RecipeIngredient
+from ..schemas import (
+    RecipeCreate,
+    RecipeOut,
+    RecipeSummary,
+    RecipeUpdate,
+    RefineRequest,
+    RefineResponse,
+)
+from ..services.llm import refine_recipe
 
 router = APIRouter(prefix="/api/recipes", tags=["recipes"], dependencies=[Depends(require_auth)])
 
@@ -41,6 +49,15 @@ def suggest_recipes(
             q = q.filter(~Recipe.id.in_(ids))
     recipes = q.all()
     return random.sample(recipes, min(limit, len(recipes)))
+
+
+@router.post("/refine", response_model=RefineResponse)
+async def refine(body: RefineRequest, db: Session = Depends(get_db)):
+    existing = [name for (name,) in db.query(Ingredient.name).order_by(Ingredient.name).all()]
+    try:
+        return await refine_recipe(body.recipe, body.instruction, existing, body.override)
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to refine recipe: {e}")
 
 
 @router.get("/{recipe_id}", response_model=RecipeOut)

@@ -12,6 +12,7 @@ import { useToast } from './Toast';
 import { tagClasses, tagEmoji } from '../helpers';
 import { ingredientsKey, useIngredients } from '../hooks';
 import type { Ingredient, ParsedRecipe } from '../types';
+import RefineRecipe from './RefineRecipe';
 
 export default function ImportRecipe() {
   const navigate = useNavigate();
@@ -27,6 +28,7 @@ export default function ImportRecipe() {
   const [parsed, setParsed] = useState<ParsedRecipe | null>(null);
   const [allIngredients, setAllIngredients] = useState<Ingredient[]>([]);
   const [ingredientMap, setIngredientMap] = useState<Record<number, number>>({});
+  const [refining, setRefining] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { data: fetchedIngredients } = useIngredients();
@@ -236,12 +238,40 @@ export default function ImportRecipe() {
             ✓ Save Recipe
           </button>
           <button
+            onClick={() => setRefining(true)}
+            className="bg-brand-50 text-brand-700 px-6 py-2.5 rounded-lg font-medium hover:bg-brand-100 transition-colors"
+          >
+            ✨ Refine
+          </button>
+          <button
             onClick={() => setParsed(null)}
             className="bg-gray-100 text-gray-700 px-6 py-2.5 rounded-lg font-medium hover:bg-gray-200 transition-colors"
           >
             ← Back
           </button>
         </div>
+
+        {refining && (
+          <RefineRecipe
+            current={{
+              name: parsed.name,
+              description: parsed.description,
+              servings: parsed.servings,
+              prep_time_minutes: parsed.prep_time_minutes,
+              cook_time_minutes: parsed.cook_time_minutes,
+              instructions: parsed.instructions,
+              tags: parsed.tags,
+              freezable: parsed.freezable,
+              ingredients: parsed.ingredients.map((pi) => ({
+                name: pi.name,
+                amount: pi.amount,
+                unit: pi.unit,
+              })),
+            }}
+            onApply={(proposal) => applyResult({ ...proposal, source_url: parsed.source_url })}
+            onClose={() => setRefining(false)}
+          />
+        )}
       </div>
     );
   }

@@ -179,6 +179,37 @@ class ParsedRecipe(BaseModel):
     ingredients: list[ParsedIngredient] = []
 
 
+# --- Refine ---
+class RefineIngredientInput(BaseModel):
+    name: str
+    amount: float
+    unit: str
+
+
+class RefineRecipeInput(BaseModel):
+    name: str
+    description: str | None = None
+    servings: int = 4
+    prep_time_minutes: int | None = None
+    cook_time_minutes: int | None = None
+    instructions: str = ""
+    tags: list[str] = []
+    freezable: bool = False
+    ingredients: list[RefineIngredientInput] = []
+
+
+class RefineRequest(BaseModel):
+    recipe: RefineRecipeInput
+    instruction: str
+    override: bool = False
+
+
+class RefineResponse(BaseModel):
+    recipe: ParsedRecipe | None = None
+    rejected: bool = False
+    reason: str | None = None
+
+
 # --- Data Export/Import ---
 class DataExportIngredient(BaseModel):
     name: str

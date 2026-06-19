@@ -82,6 +82,46 @@ export function categoryHeaderClasses(category: string): string {
   return CATEGORY_COLORS[category.toLowerCase()] || CATEGORY_COLORS.other;
 }
 
+// --- Line diff (LCS) ---
+
+export type DiffLine = { type: 'same' | 'add' | 'remove'; text: string };
+
+// Produce a line-by-line diff of two blocks of text using a longest-common-
+// subsequence walk, so unchanged lines are kept and only real edits show up.
+export function diffLines(before: string, after: string): DiffLine[] {
+  const a = before.split('\n');
+  const b = after.split('\n');
+  const n = a.length;
+  const m = b.length;
+
+  const lcs: number[][] = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+    }
+  }
+
+  const result: DiffLine[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (a[i] === b[j]) {
+      result.push({ type: 'same', text: a[i] });
+      i++;
+      j++;
+    } else if (lcs[i + 1][j] >= lcs[i][j + 1]) {
+      result.push({ type: 'remove', text: a[i] });
+      i++;
+    } else {
+      result.push({ type: 'add', text: b[j] });
+      j++;
+    }
+  }
+  while (i < n) result.push({ type: 'remove', text: a[i++] });
+  while (j < m) result.push({ type: 'add', text: b[j++] });
+  return result;
+}
+
 // --- Unit conversion ---
 
 import { useState } from 'react';
@@ -135,6 +175,12 @@ const UNIT_ALIASES: Record<string, [string, number]> = {
   'fluid ounce': ['ml', 29.574],
   'fluid ounces': ['ml', 29.574],
 };
+
+// Format a (possibly fractional, scaled) amount for display: trim trailing
+// zeros and cap at two decimals so e.g. 1.5, 0.33 or 2 all read cleanly.
+export function formatAmount(amount: number): string {
+  return String(Math.round(amount * 100) / 100);
+}
 
 function toDisplay(amount: number, canonical: string): { amount: number; unit: string } {
   if (canonical === 'g') {

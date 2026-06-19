@@ -4,7 +4,8 @@ import { useSWRConfig } from 'swr';
 import { createIngredient, createRecipe, updateRecipe } from '../api';
 import { ingredientsKey, useIngredients, useRecipe } from '../hooks';
 import { useToast } from './Toast';
-import type { Ingredient, RecipeIngredientInput } from '../types';
+import type { Ingredient, ParsedRecipe, RecipeIngredientInput } from '../types';
+import RefineRecipe from './RefineRecipe';
 
 interface IngredientRow extends RecipeIngredientInput {
   name: string;
@@ -177,6 +178,7 @@ export default function RecipeForm() {
   const [ingredientRows, setIngredientRows] = useState<IngredientRow[]>([]);
   const [allIngredients, setAllIngredients] = useState<Ingredient[]>([]);
   const [error, setError] = useState('');
+  const [refining, setRefining] = useState(false);
 
   const { data: fetchedIngredients } = useIngredients();
   const { data: editRecipe } = useRecipe(isEdit ? Number(id) : undefined);
@@ -262,6 +264,55 @@ export default function RecipeForm() {
     }
   };
 
+  const parsedTags = () =>
+    tags
+      .split(',')
+      .map((t) => t.trim())
+      .filter(Boolean);
+
+  const refineInput = () => ({
+    name,
+    description: description || null,
+    servings: servings || 1,
+    prep_time_minutes: prepTime || null,
+    cook_time_minutes: cookTime || null,
+    instructions,
+    tags: parsedTags(),
+    freezable,
+    ingredients: ingredientRows.map(({ name: n, amount, unit }) => ({ name: n, amount, unit })),
+  });
+
+  // Apply a refined proposal back into the form, resolving ingredient names to
+  // existing ids (creating any that don't exist yet, like the autocomplete does).
+  const applyRefinement = async (p: ParsedRecipe) => {
+    setName(p.name);
+    setDescription(p.description || '');
+    setServings(p.servings);
+    setPrepTime(p.prep_time_minutes || '');
+    setCookTime(p.cook_time_minutes || '');
+    setInstructions(p.instructions);
+    setTags(p.tags.join(', '));
+    setFreezable(p.freezable);
+
+    const list = [...allIngredients];
+    const rows: IngredientRow[] = [];
+    for (const pi of p.ingredients) {
+      let match = list.find((i) => i.name.toLowerCase() === pi.name.toLowerCase());
+      if (!match) {
+        match = await createIngredient({
+          name: pi.name,
+          category: 'other',
+          perishability: 'long-lasting',
+        });
+        list.push(match);
+      }
+      rows.push({ ingredient_id: match.id, amount: pi.amount, unit: pi.unit, name: match.name });
+    }
+    setAllIngredients(list.sort((a, b) => a.name.localeCompare(b.name)));
+    setIngredientRows(rows);
+    mutate(ingredientsKey());
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -281,10 +332,7 @@ export default function RecipeForm() {
         prep_time_minutes: prepTime || undefined,
         cook_time_minutes: cookTime || undefined,
         instructions,
-        tags: tags
-          .split(',')
-          .map((t) => t.trim())
-          .filter(Boolean),
+        tags: parsedTags(),
         source_url: sourceUrl || undefined,
         freezable,
         ingredients: ingredientRows.map(({ ingredient_id, amount, unit }) => ({
@@ -309,9 +357,20 @@ export default function RecipeForm() {
 
   return (
     <div className="max-w-2xl mx-auto">
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">
-        {isEdit ? 'Edit Recipe' : 'New Recipe'}
-      </h1>
+      <div className="flex items-center justify-between mb-6">
+        <h1 className="text-2xl font-bold text-gray-800">
+          {isEdit ? 'Edit Recipe' : 'New Recipe'}
+        </h1>
+        {name.trim() && (
+          <button
+            type="button"
+            onClick={() => setRefining(true)}
+            className="bg-brand-50 text-brand-700 px-4 py-2 rounded-lg font-medium hover:bg-brand-100 transition-colors text-sm"
+          >
+            ✨ Refine with AI
+          </button>
+        )}
+      </div>
       {error && (
         <div className="bg-red-50 text-red-600 text-sm px-4 py-3 rounded-lg mb-4 border border-red-100">
           {error}
@@ -475,6 +534,14 @@ export default function RecipeForm() {
           </button>
         </div>
       </form>
+
+      {refining && (
+        <RefineRecipe
+          current={refineInput()}
+          onApply={applyRefinement}
+          onClose={() => setRefining(false)}
+        />
+      )}
     </div>
   );
 }

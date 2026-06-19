@@ -88,3 +88,21 @@ export interface ParsedRecipe {
   freezable: boolean;
   ingredients: ParsedIngredient[];
 }
+
+export interface RefineRecipeInput {
+  name: string;
+  description: string | null;
+  servings: number;
+  prep_time_minutes: number | null;
+  cook_time_minutes: number | null;
+  instructions: string;
+  tags: string[];
+  freezable: boolean;
+  ingredients: { name: string; amount: number; unit: string }[];
+}
+
+export interface RefineResponse {
+  recipe: ParsedRecipe | null;
+  rejected: boolean;
+  reason: string | null;
+}

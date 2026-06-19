@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 import re
 from html.parser import HTMLParser
 
@@ -8,7 +9,7 @@ import httpx
 from PIL import Image
 
 from ..config import settings
-from ..schemas import ParsedIngredient, ParsedRecipe
+from ..schemas import ParsedIngredient, ParsedRecipe, RefineRecipeInput, RefineResponse
 
 
 class _HTMLTextExtractor(HTMLParser):
@@ -110,6 +111,28 @@ RECIPE_PARSE_TOOL = {
 }
 
 
+REJECT_CHANGE_TOOL = {
+    "name": "reject_change",
+    "description": (
+        "Decline to apply the requested change because it would make the recipe bad, "
+        "nonsensical, gross, unsafe, or inedible."
+    ),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "reason": {
+                "type": "string",
+                "description": (
+                    "A brief, friendly explanation (1-2 sentences) of why this change "
+                    "is a bad idea."
+                ),
+            },
+        },
+        "required": ["reason"],
+    },
+}
+
+
 def html_to_text(html: str) -> str:
     """Extract readable text from HTML, stripping scripts, styles, and boilerplate."""
     extractor = _HTMLTextExtractor()
@@ -191,6 +214,89 @@ def _build_recipe_from_tool_call(
         source_url=source_url,
         ingredients=ingredients,
     )
+
+
+async def refine_recipe(
+    recipe: RefineRecipeInput,
+    instruction: str,
+    existing_ingredients: list[str],
+    override: bool = False,
+) -> RefineResponse:
+    client = anthropic.Anthropic(api_key=settings.potluck_anthropic_api_key)
+
+    current = {
+        "name": recipe.name,
+        "description": recipe.description,
+        "servings": recipe.servings,
+        "prep_time_minutes": recipe.prep_time_minutes,
+        "cook_time_minutes": recipe.cook_time_minutes,
+        "instructions": recipe.instructions,
+        "tags": recipe.tags,
+        "freezable": recipe.freezable,
+        "ingredients": [
+            {"name": i.name, "amount": i.amount, "unit": i.unit} for i in recipe.ingredients
+        ],
+    }
+
+    ingredient_list = "\n".join(f"- {name}" for name in existing_ingredients)
+
+    if override:
+        judgment = (
+            "The user has already been told this change is a bad idea and has explicitly "
+            "chosen to proceed anyway. Apply the change as requested even if you think it "
+            "is a bad culinary idea or unconventional. ONLY use the reject_change tool if "
+            "the change is genuinely dangerous, toxic, or harmful to health (e.g. adding "
+            "inedible or poisonous ingredients) — never merely because it would taste bad."
+        )
+    else:
+        judgment = (
+            "If the requested change would make the recipe genuinely bad, nonsensical, "
+            "gross, unsafe, or inedible, use the reject_change tool with a brief reason "
+            "INSTEAD of save_parsed_recipe. Use your judgment — minor, unusual, or "
+            "harmless changes should simply be applied."
+        )
+
+    system_prompt = (
+        "You are a recipe editor. You are given an existing recipe as JSON and a "
+        "requested change. Apply the change and return the COMPLETE updated recipe "
+        "using the save_parsed_recipe tool.\n\n"
+        f"{judgment}\n\n"
+        "Only make changes implied by the request. Keep everything else exactly as it "
+        "is — same wording, amounts, steps, and tags — unless the change requires "
+        "otherwise. Keep the ingredient list and the instructions consistent with each "
+        "other (e.g. if you remove or add an ingredient, update the steps to match, and "
+        "vice versa).\n\n"
+        "Keep everything in English and preserve the numbered, paragraph-grouped "
+        "instruction format (e.g. '1. ...\\n2. ...', blank lines between groups).\n\n"
+        "For ingredient names, match these existing ingredients when possible "
+        "(use the exact name if it matches):\n"
+        f"{ingredient_list}\n\n"
+        "If an ingredient doesn't match any existing one, use a clear, simple English "
+        "name in lowercase."
+    )
+
+    user_msg = (
+        f"Current recipe:\n\n{json.dumps(current, indent=2)}\n\nRequested change:\n\n{instruction}"
+    )
+
+    response = client.messages.create(
+        model="claude-sonnet-4-6",
+        max_tokens=4096,
+        system=system_prompt,
+        tools=[RECIPE_PARSE_TOOL, REJECT_CHANGE_TOOL],
+        tool_choice={"type": "any"},
+        messages=[{"role": "user", "content": user_msg}],
+    )
+
+    for block in response.content:
+        if block.type == "tool_use" and block.name == "save_parsed_recipe":
+            recipe_out = _build_recipe_from_tool_call(block.input, existing_ingredients)
+            return RefineResponse(recipe=recipe_out)
+        if block.type == "tool_use" and block.name == "reject_change":
+            reason = block.input.get("reason") or "This change doesn't seem like a good idea."
+            return RefineResponse(rejected=True, reason=reason)
+
+    raise ValueError("LLM did not return structured recipe data")
 
 
 def _compress_image(image_data: bytes, max_bytes: int = MAX_IMAGE_BYTES) -> tuple[bytes, str]:
