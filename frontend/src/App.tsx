@@ -136,6 +136,7 @@ export default function App() {
             <Route path="/recipes/import" element={<ImportRecipe />} />
             <Route path="/recipes/:id" element={<RecipeDetail />} />
             <Route path="/recipes/:id/edit" element={<RecipeForm />} />
+            <Route path="/recipes/:id/duplicate" element={<RecipeForm duplicate />} />
             <Route path="/ingredients" element={<IngredientList />} />
             <Route path="/menu" element={<MenuView />} />
             <Route path="/menus/:menuId/shopping" element={<ShoppingList />} />

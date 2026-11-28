@@ -159,12 +159,12 @@ function IngredientAutocomplete({
   );
 }
 
-export default function RecipeForm() {
+export default function RecipeForm({ duplicate = false }: { duplicate?: boolean }) {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate } = useSWRConfig();
-  const isEdit = !!id;
+  const isEdit = !!id && !duplicate;
 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -181,7 +181,8 @@ export default function RecipeForm() {
   const [refining, setRefining] = useState(false);
 
   const { data: fetchedIngredients } = useIngredients();
-  const { data: editRecipe } = useRecipe(isEdit ? Number(id) : undefined);
+  // Fetch the source recipe both when editing and when duplicating.
+  const { data: editRecipe } = useRecipe(id ? Number(id) : undefined);
 
   // Sync fetched ingredients into local state (render-time sync)
   const [prevFetchedIngredients, setPrevFetchedIngredients] = useState(fetchedIngredients);
@@ -194,7 +195,7 @@ export default function RecipeForm() {
   const [populatedId, setPopulatedId] = useState<string | null>(null);
   if (editRecipe && id && populatedId !== id) {
     setPopulatedId(id);
-    setName(editRecipe.name);
+    setName(duplicate ? `${editRecipe.name} (copy)` : editRecipe.name);
     setDescription(editRecipe.description || '');
     setServings(editRecipe.servings);
     setPrepTime(editRecipe.prep_time_minutes || '');
@@ -359,7 +360,7 @@ export default function RecipeForm() {
     <div className="max-w-2xl mx-auto">
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-bold text-gray-800">
-          {isEdit ? 'Edit Recipe' : 'New Recipe'}
+          {isEdit ? 'Edit Recipe' : duplicate ? 'Duplicate Recipe' : 'New Recipe'}
         </h1>
         {name.trim() && (
           <button

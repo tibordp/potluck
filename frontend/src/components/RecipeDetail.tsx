@@ -227,6 +227,12 @@ export default function RecipeDetail() {
             >
               Edit
             </Link>
+            <Link
+              to={`/recipes/${recipe.id}/duplicate`}
+              className="bg-brand-50 text-brand-700 px-4 py-2 rounded-lg font-medium hover:bg-brand-100 transition-colors text-sm"
+            >
+              Duplicate
+            </Link>
             <button
               onClick={handleDelete}
               className="bg-red-50 text-red-600 px-4 py-2 rounded-lg font-medium hover:bg-red-100 transition-colors text-sm"
